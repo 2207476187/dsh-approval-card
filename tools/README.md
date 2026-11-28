@@ -32,6 +32,7 @@
 | `gate-readonly-allow.mjs` | 给审批门 `gate-bridge.mjs` 加 **R0 只读放行**：exec 命令的唯一理由是「工作区外路径」、且每段首个 token 都在只读白名单里时不弹卡（`Get-Content`/`Select-String`/`Get-ChildItem`/`Get-FileHash`/`Test-Path` 等）。全文出现写动词（`Set-`/`Remove-`/`Invoke-`/`Out-`…）、重定向、`$( … )`、反引号、`Invoke-Expression`、`Start-Process`、`ForEach-Object` 一律不放；凭据仍走 R3。幂等（含 `isPureReadCommand` 即跳过），写盘前备份 `.bak-<stamp>-readonly` | 手工：`node gate-readonly-allow.mjs` 看预览 → `--apply`。改完立即生效（hooks 每次调用都 spawn 一次 gate），无需重启 |
 | `patch-claude-preset.mjs` | 把 `dsh-claude-preset` 的 `prompt-text.js` 里四处与本机规则反向的措辞改回来：按类别预筛的安全边界 → 「只有真做不到才拒」、`Don't narrate your internal deliberation` → 「工具调用之间说明一句」、`The size of a task is not a reason to check in first` → 「改变状态的动作仍要先说方案」、`Ask before you start only when you cannot name …` → 前置「读直接做、写先报方案」。每处原文须恰好命中一次（否则 `exit 3`），写盘前校验 `# ` 分节数不变，留 `.bak-<stamp>-preset`。理由见 ADR 0026 | 手工：`node patch-claude-preset.mjs` 看预览 → `--apply` → 重启 DSH，新建会话选「Claude Code」预设。**pnpm 重装该插件会覆盖，重装后必须重跑** |
 | `verify-gate-readonly.ps1` | 验证 R0 没放开写操作：15 个用例（读源码/搜源码/列目录/算哈希/测路径 → 放行；写文件/管道写/重定向/删目录/读凭据/网络外发/读删串联/括号嵌套写 → 拦）。只读，payload 经 stdin 喂 gate 子进程；`-Gate` 指向另一份副本可做新旧对照（**备份文件要先复制成 `.mjs`**，node 不认 `.bak-<stamp>` 扩展名）。用例 12 固定记录已知缺口：`node -e` 这类「命令名只读、参数是代码」的形态 gate 判不了，靠沙箱兜底 | 手工：`pwsh -File tools\verify-gate-readonly.ps1` |
+| `gate-notify-hook.mjs` | 把审批提醒注入 `dsh-hooks-shim` 的 `gate-bridge.mjs`：`decision` 为 `ask`/`deny` 时调用 `notify-approval.ps1`（先试 WinRT Toast，失败回退自绘右下角卡片 + 提示音）。节流 3 秒（戳在 `%TEMP%\dsh-gate-notify.stamp`），正文洗掉 cmd 元字符并截 200 字。三个锚点各须恰好唯一命中否则 `exit 3`，幂等，`--apply` 前备份 `.bak-<stamp>-notify` | 手工：`node gate-notify-hook.mjs` 看预览 → `--apply`。改完立即生效。**`gate-bridge.mjs` 被别的脚本整体重写后需重跑**。注意：DSH 工具进程跑在 Low 完整性令牌下，通知中心 Toast 一律 `0x80073D54`（无包身份），实际生效的是自绘卡片；要真·系统通知装 `dsh-float-panel` |
 
 ## 更新 DSH 之后，顺序不能反
 
@@ -142,6 +143,20 @@ node tools\add-official-replay-patch.mjs             # 写入，自动备份 cor
    ```
 2. **上游改文就会报错**：脚本要求每处原文恰好命中一次，上游改了这段就 `exit 3`。那时先看 `docs/adr/0026` 里的定位说明，把 `EDITS` 里的原文对一遍再跑。
 3. **改完要重启才生效**：新建会话选「Claude Code」预设才会读到新提示词；已在跑的会话不会重读。
+
+## 不能动的地方
+
+### `~/.dsh/sessions` 下的目录名
+
+会话目录名就是会话 id 的编码形式（`encodeSegment(sessionId)`）。DSH 枚举时只判「是不是目录」，**不校验名字**：`dsh-session-persistence-jsonl/lib/index.js:3526` 的 `listSessionDirs` 用 `entries.filter((entry) => entry.isDirectory())` 收目录，然后按目录名反解 id。
+
+所以把 `session-<uuid>` 改成任何别的形式，那个目录仍会被当成一个会话去解析，反解失败时没有 `try/catch` 兜住单条记录，**整次枚举直接失败** —— 界面上所有会话一起消失。2026-11-29 就发生过一次（把空会话改名加 `.discarded-` 后缀），见 `docs/devlog/2026-11.md`。
+
+弃会话只有两条路：移出 `sessions` 根目录（如 `~/.dsh/_discarded/`），或者用界面删除。**不要在同目录改名。**
+
+### 判断「会不会被扫到」要读源码
+
+上面那次事故的根因是拿命名约定去猜行为（「带后缀就不会被认出来」）。涉及 `~/.dsh` 与宿主目录的改动，先找到真正枚举/解析那段代码，再动手。
 
 ## 哪些不进仓库
 
