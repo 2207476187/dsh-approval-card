@@ -30,6 +30,7 @@
 | `purge-restore-state.mjs` | 一条命令把 purge 与宿主文件恢复到「22 应用 / 47 跳过」这套状态：按固定顺序跑七个脚本（三次定点还原 → 造桩+整文件还原+定点回改 → `#42` 原子写 → `#1` 重放规则 → 应用跳过 disabled）。默认演练，`--apply` 写盘。DSH 升级后跑这个再点「应用」即可 | 手工：`node purge-restore-state.mjs` → `--apply` → 重启 → 面板点「应用」 |
 | `restore-system-field-extract.mjs` | 把 `#89`（`dsh-agent-loop` 的 `buildRequest` 把 `role: "system"` 消息抽成顶层 `system` 字段、`messages` 只留非 system）还原成官方整体下传。官方片段从 `.dshpurge.bak` 按行取出再套 live 缩进，不手抄；两个锚点各须唯一，7 项替换后断言，默认预览、`--apply` 写盘并备份 `.bak-<stamp>-sysfield`，已是官方形态时报「无需改动」。之后必须 `node disable-purge-patch.mjs 89` 造桩，且**不能整文件还原**（`dsh-agent-loop` 的备份混着 `#86` 与更早改动，与 live 差 22 行） | 手工：`node restore-system-field-extract.mjs` → `--apply` → `node disable-purge-patch.mjs 89` → 重启 |
 | `gate-readonly-allow.mjs` | 给审批门 `gate-bridge.mjs` 加 **R0 只读放行**：exec 命令的唯一理由是「工作区外路径」、且每段首个 token 都在只读白名单里时不弹卡（`Get-Content`/`Select-String`/`Get-ChildItem`/`Get-FileHash`/`Test-Path` 等）。全文出现写动词（`Set-`/`Remove-`/`Invoke-`/`Out-`…）、重定向、`$( … )`、反引号、`Invoke-Expression`、`Start-Process`、`ForEach-Object` 一律不放；凭据仍走 R3。幂等（含 `isPureReadCommand` 即跳过），写盘前备份 `.bak-<stamp>-readonly` | 手工：`node gate-readonly-allow.mjs` 看预览 → `--apply`。改完立即生效（hooks 每次调用都 spawn 一次 gate），无需重启 |
+| `patch-claude-preset.mjs` | 把 `dsh-claude-preset` 的 `prompt-text.js` 里四处与本机规则反向的措辞改回来：按类别预筛的安全边界 → 「只有真做不到才拒」、`Don't narrate your internal deliberation` → 「工具调用之间说明一句」、`The size of a task is not a reason to check in first` → 「改变状态的动作仍要先说方案」、`Ask before you start only when you cannot name …` → 前置「读直接做、写先报方案」。每处原文须恰好命中一次（否则 `exit 3`），写盘前校验 `# ` 分节数不变，留 `.bak-<stamp>-preset`。理由见 ADR 0026 | 手工：`node patch-claude-preset.mjs` 看预览 → `--apply` → 重启 DSH，新建会话选「Claude Code」预设。**pnpm 重装该插件会覆盖，重装后必须重跑** |
 | `verify-gate-readonly.ps1` | 验证 R0 没放开写操作：15 个用例（读源码/搜源码/列目录/算哈希/测路径 → 放行；写文件/管道写/重定向/删目录/读凭据/网络外发/读删串联/括号嵌套写 → 拦）。只读，payload 经 stdin 喂 gate 子进程；`-Gate` 指向另一份副本可做新旧对照（**备份文件要先复制成 `.mjs`**，node 不认 `.bak-<stamp>` 扩展名）。用例 12 固定记录已知缺口：`node -e` 这类「命令名只读、参数是代码」的形态 gate 判不了，靠沙箱兜底 | 手工：`pwsh -File tools\verify-gate-readonly.ps1` |
 
 ## 更新 DSH 之后，顺序不能反
@@ -127,6 +128,20 @@ node tools\add-official-replay-patch.mjs             # 写入，自动备份 cor
 ```
 
 幂等，重复跑只报「已经补过」。判据是 `OFFICIAL_REPLACEMENT_BODY` 的 pattern 在文件里出现 2 处。
+
+### 装了 `dsh-claude-preset` 之后
+
+那个插件提供的预设 `claude-code`（面板里叫「Claude Code」）用的是 Claude Code 原文提示词。它的 137 行里有四处和本机规则反向，已被 `patch-claude-preset.mjs` 改成现在这套口径（安全边界、边做边说、任务大小、动手前确认）。
+
+三件事要记住：
+
+1. **重装即丢**：`plugin_manager install_bundle` / pnpm 升级都会重写 `node_modules\dsh-claude-preset\prompt-text.js`，重装后必须重跑
+   ```powershell
+   node tools\patch-claude-preset.mjs           # 预览
+   node tools\patch-claude-preset.mjs --apply   # 写盘（会留 .bak-<stamp>-preset）
+   ```
+2. **上游改文就会报错**：脚本要求每处原文恰好命中一次，上游改了这段就 `exit 3`。那时先看 `docs/adr/0026` 里的定位说明，把 `EDITS` 里的原文对一遍再跑。
+3. **改完要重启才生效**：新建会话选「Claude Code」预设才会读到新提示词；已在跑的会话不会重读。
 
 ## 哪些不进仓库
 
