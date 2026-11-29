@@ -73,6 +73,12 @@ const RESTORE = {
   // #23 把 tool-subagent 的 maxDepth 默认值从 3 抬到 10。
   23: [['dsh-tool-subagent', join('lib', 'index.js')]],
   29: [['dsh-tool-web', join('lib', 'index.js')]],
+  // #85 / #86 只在 steer 的两行尾部各留了一行注释，代码与官方逐字一致。
+  // 同一份文件、备份干净，整文件还原一次两条注释一起清掉。
+  // 注意 #86 还牵涉 dsh-agent-loop 的 L585（那份备份是脏的），那处由
+  // tools/restore-rewind-steer.mjs 定点处理，不进这张表。
+  85: [['dsh-api-session-controller', join('lib', 'index.js')]],
+  86: [['dsh-api-session-controller', join('lib', 'index.js')]],
 };
 
 // 有些补丁改脏的文件，连 .dshpurge.bak 一起是脏的（备份时机晚于首次修改），
