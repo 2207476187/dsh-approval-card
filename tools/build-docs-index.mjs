@@ -36,10 +36,14 @@ function parseAdr(file) {
 
   const statusLine = lines.find((l) => /^\s*(?:[-*]\s*)?\**\s*状态\s*\**\s*[:：]/.test(l)) || ''
   const raw = statusLine.replace(/^\s*(?:[-*]\s*)?\**\s*状态\s*\**\s*[:：]\s*/, '').replace(/\**/g, '').trim()
-  const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(raw)
-  const date = dateMatch ? dateMatch[1] : ''
   const statusWord = raw.replace(/[（(].*?[）)]/g, '').trim()
   const status = STATUS_MAP[statusWord] || statusWord || 'Unknown'
+
+  // 日期两处来源：独立的「日期：」行（0001–0003 就是这种），或状态行括号里
+  const dateLine = lines.find((l) => /^\s*(?:[-*]\s*)?\**\s*日期\s*\**\s*[:：]/.test(l)) || ''
+  const dateFromLine = /(\d{4}-\d{2}-\d{2})/.exec(dateLine)
+  const dateFromStatus = /(\d{4}-\d{2}-\d{2})/.exec(raw)
+  const date = dateFromLine ? dateFromLine[1] : dateFromStatus ? dateFromStatus[1] : ''
 
   const number = (file.match(/^(\d+)/) || [])[1] || ''
   return { number, file, title, status, date }
