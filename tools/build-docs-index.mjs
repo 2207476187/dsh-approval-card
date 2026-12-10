@@ -62,6 +62,23 @@ const topics = readdirSync(join(root, 'docs'))
   .filter((f) => f.endsWith('.md') && f !== 'INDEX.md')
   .sort()
 
+// devlog 展开成小节目录：一个文件几十节，只挂文件名等于没索引
+const devlogSection = devlogs.length
+  ? devlogs
+      .map((f) => {
+        const text = readFileSync(join(devlogDir, f), 'utf8')
+        const secs = []
+        text.split(/\r?\n/).forEach((l, i) => {
+          if (/^##\s+/.test(l)) secs.push({ title: l.replace(/^##\s+/, '').trim(), line: i + 1 })
+        })
+        const head = `- **[${f}](devlog/${encodeURI(f)})** — ${secs.length} 节`
+        if (!secs.length) return head
+        const body = secs.map((s) => `  - [${s.title}](devlog/${encodeURI(f)}#L${s.line})`).join('\n')
+        return `${head}\n${body}`
+      })
+      .join('\n')
+  : '（暂无）'
+
 const counts = new Map()
 for (const a of adrs) counts.set(a.status, (counts.get(a.status) || 0) + 1)
 const statusLine = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([s, n]) => `${s} ${n}`).join(' · ')
@@ -93,7 +110,9 @@ ${adrRows || '| — | （暂无） | — | — |'}
 
 ## 开发日志
 
-${devlogs.length ? devlogs.map((f) => `- [${f}](devlog/${encodeURI(f)})`).join('\n') : '（暂无）'}
+> 每个文件展开成小节目录，点标题跳到对应行号。
+
+${devlogSection}
 
 ## 专题文档
 
