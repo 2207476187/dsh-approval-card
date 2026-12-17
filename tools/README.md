@@ -28,7 +28,7 @@
 | `harden-legacy-write.mjs` | 把 `#42` 插入的 legacy 设置持久化改成**原子写**：先写 `settings-legacy.yaml.<pid>.tmp`，再 `rename` 覆盖正本，避免整文件覆写中途失败把账号池写残。必须同时改两处——宿主 `dsh-settings/lib/index.js` 的实际代码，与两份 `core.js` 里 `#42` 的 replace 文本；只改前者的话点一次「应用」就会退回非原子写（`#42` 有 4 条 pattern 替换后仍命中，靠 `skipIfMarked` 拦重复应用）。三个目标各要求原始语句恰好 1 次，否则 `exit 3`；写盘前备份 `.bak-<stamp>-atomic`。幂等：已加固则直接跳过 | 手工：`node harden-legacy-write.mjs`（演练）→ `--apply`。DSH 升级不用重跑；**purge 重装后需重跑** |
 | `restore-system-prompt-append.mjs` | 把 `#55`（`dsh-agent-loop` 的 `inHistory` 恒 false）与 `#72`（`dsh-llm-deepseek` 把「追加 system 消息」折成一行字段覆盖）还原成官方「变化时追加」的语义。官方原文从 `.dshpurge.bak` **按行取出**再替换，不手抄：`#55` 单行换单行、`#72` 一行换官方十行。`--dry-run` 默认，`--apply` 才写盘并备份 `.bak-<stamp>-append`；脏标记出现次数不为 1 即 `exit 3`。之后必须 `node disable-purge-patch.mjs 55 72` 造桩，否则点「应用」会打回 | 手工：`node restore-system-prompt-append.mjs` → `--apply` → `node disable-purge-patch.mjs 55 72` → 重启 |
 | `restore-rewind-steer.mjs` | 定点还原 `#58`/`#75`/`#86` 留在三份宿主文件里的改动：`#58` 把 `dsh-session` 的单行 `case "user/message"` 拆成三行（这份备份缺那段，整文件覆盖会回滚别的改动）、`#75` 在 `dsh-tool-todo` 插了六行 rewind 重置块、`#86` 在 `dsh-agent-loop` 的 `steer()` 里只多了尾部注释。三处替换各要求原文恰好出现一次，已还原则报「已是官方形态」；写盘前各备份 `.bak-<stamp>-rewind`。`#85`/`#86` 落在 `dsh-api-session-controller` 的两处注释不走这里，由 `disable-purge-patch.mjs` 整文件还原 | 手工：`node restore-rewind-steer.mjs` → `--apply` → `node disable-purge-patch.mjs 58 75 85 86` → 重启 |
-| `purge-restore-state.mjs` | 一条命令把 purge 与宿主文件恢复到「18 应用 / 51 跳过 / 16 不适用 / 1 文件缺失」这套状态：按固定顺序跑八个脚本（四次定点还原 → 造桩+整文件还原+定点回改 → `#42` 原子写 → `#1` 重放规则 → 应用跳过 disabled）。默认演练，`--apply` 写盘。更新或重装 purge 后跑这个再点「应用」即可 | 手工：`node purge-restore-state.mjs` → `--apply` → 重启 → 面板点「应用」 |
+| `purge-restore-state.mjs` | 一条命令把 purge 与宿主文件恢复到「19 应用 / 50 跳过 / 16 不适用 / 1 文件缺失」这套状态：按固定顺序跑九个脚本（四次定点还原 → 造桩+整文件还原+定点回改 → `#42` 原子写 → `#1` 重放规则 → 应用跳过 disabled → `#40` 新版宿主替换）。默认演练，`--apply` 写盘。更新或重装 purge 后跑这个再点「应用」即可 | 手工：`node purge-restore-state.mjs` → `--apply` → 重启 → 面板点「应用」 |
 | `restore-system-field-extract.mjs` | 把 `#89`（`dsh-agent-loop` 的 `buildRequest` 把 `role: "system"` 消息抽成顶层 `system` 字段、`messages` 只留非 system）还原成官方整体下传。官方片段从 `.dshpurge.bak` 按行取出再套 live 缩进，不手抄；两个锚点各须唯一，7 项替换后断言，默认预览、`--apply` 写盘并备份 `.bak-<stamp>-sysfield`，已是官方形态时报「无需改动」。之后必须 `node disable-purge-patch.mjs 89` 造桩，且**不能整文件还原**（`dsh-agent-loop` 的备份混着 `#86` 与更早改动，与 live 差 22 行） | 手工：`node restore-system-field-extract.mjs` → `--apply` → `node disable-purge-patch.mjs 89` → 重启 |
 | `gate-readonly-allow.mjs` | 给审批门 `gate-bridge.mjs` 加 **R0 只读放行**：exec 命令的唯一理由是「工作区外路径」、且每段首个 token 都在只读白名单里时不弹卡（`Get-Content`/`Select-String`/`Get-ChildItem`/`Get-FileHash`/`Test-Path` 等）。全文出现写动词（`Set-`/`Remove-`/`Invoke-`/`Out-`…）、重定向、`$( … )`、反引号、`Invoke-Expression`、`Start-Process`、`ForEach-Object` 一律不放；凭据仍走 R3。幂等（含 `isPureReadCommand` 即跳过），写盘前备份 `.bak-<stamp>-readonly` | 手工：`node gate-readonly-allow.mjs` 看预览 → `--apply`。改完立即生效（hooks 每次调用都 spawn 一次 gate），无需重启 |
 | `patch-claude-preset.mjs` | 把 `dsh-claude-preset` 的 `prompt-text.js` 里四处与本机规则反向的措辞改回来：按类别预筛的安全边界 → 「只有真做不到才拒」、`Don't narrate your internal deliberation` → 「工具调用之间说明一句」、`The size of a task is not a reason to check in first` → 「改变状态的动作仍要先说方案」、`Ask before you start only when you cannot name …` → 前置「读直接做、写先报方案」。每处原文须恰好命中一次（否则 `exit 3`），写盘前校验 `# ` 分节数不变，留 `.bak-<stamp>-preset`。理由见 ADR 0026 | 手工：`node patch-claude-preset.mjs` 看预览 → `--apply` → 重启 DSH，新建会话选「Claude Code」预设。**pnpm 重装该插件会覆盖，重装后必须重跑** |
@@ -36,6 +36,7 @@
 | `gate-notify-hook.mjs` | 把审批提醒注入 `dsh-hooks-shim` 的 `gate-bridge.mjs`：`decision` 为 `ask`/`deny` 时调用 `notify-approval.ps1`（先试 WinRT Toast，失败回退自绘右下角卡片 + 提示音）。节流 3 秒（戳在 `%TEMP%\dsh-gate-notify.stamp`），正文洗掉 cmd 元字符并截 200 字。三个锚点各须恰好唯一命中否则 `exit 3`，幂等，`--apply` 前备份 `.bak-<stamp>-notify` | 手工：`node gate-notify-hook.mjs` 看预览 → `--apply`。改完立即生效。**`gate-bridge.mjs` 被别的脚本整体重写后需重跑**。注意：DSH 工具进程跑在 Low 完整性令牌下，通知中心 Toast 一律 `0x80073D54`（无包身份），实际生效的是自绘卡片；要真·系统通知装 `dsh-float-panel` |
 | `install-workbuddy-memory.mjs` | 把 `docs/workbuddy-contract.md` 写进 WorkBuddy 的用户记忆档案（`~/.workbuddy/memory/<uid>_memory.md` 的 `## Memory Block`，每轮自动注入）与 `~/.workbuddy/MEMORY.md`（兜底）。不覆盖原记忆，契约段用 `<!-- dsh-contract:begin/end -->` 包住；版本号写 `999999` 触发 `stale_version` 守卫防云端回写；写后 `chmod 0444` 挡 rename 覆盖。内容一致则跳过 | 手工：`node install-workbuddy-memory.mjs` 看预览 → `--ro --off` → `--apply` → `--ro` → 重启 WorkBuddy。`--restore` 还原原记忆。注意 `~/.codebuddy/CODEBUDDY.md` 不是它的读取路径（试过，无效） |
 | `build-docs-index.mjs` | 生成 `docs/INDEX.md`：概览（ADR / devlog / 专题数量）+ 27 条 ADR 表格（编号、标题、状态、日期）+ devlog 与专题文档链接。状态把中文「已采纳/已否决/已停用/已撤回/已取代」映射成英文。文件名做 URL 编码避免中文断链 | 加完 ADR / devlog / `docs/*.md` 后重跑：`node tools\build-docs-index.mjs`。**不要**改跑 `chronicle` 的 `index-render.mjs` —— 它只写一行「27 records」，会把这个索引覆盖掉 |
+| `add-patch40-modern-host.mjs` | 给 `#40`（`COMPLETE_PROMPT_KEEP_INJECT`）补第 9 条替换，适配 DSH 0.2.2-rc.5 的 `system-prompt` `assemble()` 形态（返回对象带 `tools` / `requiredContexts` / `contexts`）：保留 `tools` / `requiredContexts` / `contexts` 的过滤逻辑，`complete:true` 预设下把 `dsh-purge` 注入放最前，并写入 `[dsh-purge] complete prompt keeps inject` 与 `fold-complete inject first` 两个 marker（让 `hostCleanMarkersPresent` 认）。两份 `core.js` 插入同一段、宿主 `dsh-system-prompt/lib/index.js` 替换；默认演练（候选写到 `%TEMP%` 供 `node --check`），`--apply` 才备份并写盘（`.bak-<stamp>-patch40`）。幂等。DSH 再升级若又换 `assemble()` 形态需重对；**purge 重装后需重跑** | 手工：`node tools\add-patch40-modern-host.mjs`（演练）→ `node --check` 候选 → `--apply` → 重启；或由 `purge-restore-state.mjs --apply` 第 9 步带上 |
 
 ## 更新 DSH 之后，顺序不能反
 
@@ -54,28 +55,28 @@
 安装器只换 `resources\app`（宿主 `@deepseek-ai/*`），`~/.dsh\profiles\desktop\vendor\dsh-purge\` 不在替换范围里。所以 DSH 升级后：
 
 - 九个定点回改过的宿主文件回到官方原文；
-- 33 处停用桩、`disabled` 短路、`#1` 重放规则、`#42` 原子写加固**都还在**。
+- 33 处停用桩、`disabled` 短路、`#1` 重放规则、`#42` 原子写加固、`#40` 新版宿主替换**都还在**。
 
 这一路径不需要跑恢复脚本，按上面的顺序（`port-menu-restart` → 点「应用」）做完就是期望结果：停用的全跳过，`#1` 按重放规则重新打上。
 
-点「应用」之前先体检一次，确认那 18 条在新宿主上还打得动：
+点「应用」之前先体检一次，确认那 19 条在新宿主上还打得动：
 
 ```powershell
 node tools\preflight-upgrade.mjs
 ```
 
-它比对 `tools/purge-baseline.json`（记着当前该有哪 18 条 applied），逐条打印升级后的状态。全绿就点应用；出现 ❌ 说明新版 DSH 改了那几句话，那几条不生效（不会改坏文件），用 `node .build\patch-json.mjs <id>` 看它本来要改什么，再决定是补 pattern 还是放弃。
+它比对 `tools/purge-baseline.json`（记着当前该有哪 19 条 applied），逐条打印升级后的状态。全绿就点应用；出现 ❌ 说明新版 DSH 改了那几句话，那几条不生效（不会改坏文件），用 `node .build\patch-json.mjs <id>` 看它本来要改什么，再决定是补 pattern 还是放弃。
 
 ### 更新 purge 之后：一条命令把状态恢复回来
 
-只有**主动更新 purge**（把 `core.js` 换成新版本）才会丢掉这些改动：33 条停用桩、两处 `disabled` 短路、`#1` 的重放规则、`#42` 的原子写加固一起没了。新版会往后追加补丁编号，旧条目指向不变；但新加的几条默认启用，恢复脚本不会替你停用它们 —— 更新后跑一次 `node .build\check-patch-status.mjs --list` 看一眼有没有新的 applied 要判断。
+只有**主动更新 purge**（把 `core.js` 换成新版本）才会丢掉这些改动：33 条停用桩、两处 `disabled` 短路、`#1` 的重放规则、`#42` 的原子写加固、`#40` 的新版宿主替换一起没了。新版会往后追加补丁编号，旧条目指向不变；但新加的几条默认启用，恢复脚本不会替你停用它们 —— 更新后跑一次 `node .build\check-patch-status.mjs --list` 看一眼有没有新的 applied 要判断。
 
 ```powershell
 node tools\purge-restore-state.mjs            # 先演练，看每步要做什么
 node tools\purge-restore-state.mjs --apply    # 真写盘，需要 danger-full-access
 ```
 
-它按固定顺序跑七步，顺序错了会白做：
+它按固定顺序跑九步，顺序错了会白做：
 
 1. `restore-plan-mode-first-clause.mjs` —— 四个 preset yml 的对话同意条款回官方
 2. `restore-system-prompt-append.mjs` —— `#55`/`#72`，系统提示改回追加
@@ -85,10 +86,11 @@ node tools\purge-restore-state.mjs --apply    # 真写盘，需要 danger-full-a
 6. `harden-legacy-write.mjs` —— `#42` 的 legacy 设置写盘改成原子写
 7. `add-official-replay-patch.mjs` —— 给 `#1` 补官方原文重放规则
 8. `purge-skip-disabled.mjs` —— 让「应用」跳过 `disabled`
+9. `add-patch40-modern-host.mjs` —— 给 `#40` 补 DSH 0.2.2 宿主形态的替换（complete 预设保留注入）
 
 前四条必须在第五条之前：它们还原的是宿主文件内容，而第五条会按 `.dshpurge.bak` 整文件覆盖其中一部分。反过来（先造桩再还原）会让面板认为原文回来了、等着你再点应用打上去。
 
-跑完重启 DSH，在 purge 面板点一次「应用」。核对面板：**18 应用 / 51 跳过 / 16 不适用 / 1 文件缺失**。对不上就是某一步没生效，看该步自己打印的原因。
+跑完重启 DSH，在 purge 面板点一次「应用」。核对面板：**19 应用 / 50 跳过 / 16 不适用 / 1 文件缺失**。对不上就是某一步没生效，看该步自己打印的原因。
 
 脚本幂等：已经是目标状态时每步都报「已是官方原文 / 无需改动」，重复跑不会叠加改动。
 

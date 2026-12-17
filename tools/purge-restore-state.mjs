@@ -6,7 +6,7 @@
 //   node tools/purge-restore-state.mjs --apply    # 真写盘（需要 danger-full-access）
 //
 // 用途：主动更新或重装 purge 后（宿主 @deepseek-ai/* 文件被换回官方时也可以），
-// 跑这个脚本，再点面板「应用」，结果就是 18 应用 / 51 跳过 / 16 不适用 / 1 文件缺失。
+// 跑这个脚本，再点面板「应用」，结果就是 19 应用 / 50 跳过 / 16 不适用 / 1 文件缺失。
 //
 // 顺序不能乱：
 //   1-4 先把宿主文件定点还原成官方原文（否则后面点应用会被旧 pattern 打回脏）
@@ -14,6 +14,7 @@
 //   6   #42 legacy 设置写盘改成原子写
 //   7   #1 补「官方原文 → STRONG_INTRO」重放规则
 //   8   让「应用」跳过 disabled（否则前面 33 条会被一键打回）
+//   9   #40 补 DSH 0.2.2 宿主形态的替换（complete 预设保留注入）
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -74,6 +75,11 @@ const STEPS = [
     script: 'purge-skip-disabled.mjs',
     args: [],
   },
+  {
+    title: '给 #40 补新版宿主替换（complete 预设保留注入）',
+    script: 'add-patch40-modern-host.mjs',
+    args: [],
+  },
 ];
 
 function stateLine() {
@@ -87,7 +93,7 @@ function stateLine() {
 function argFor(script) {
   // restore-* 与 harden 用「默认预览、--apply 才写」；
   // disable / add-official-replay / purge-skip-disabled 用「默认写、--dry-run 预览」。
-  const previewByDefault = /^restore-|^harden-/.test(script);
+  const previewByDefault = /^restore-|^harden-|^add-patch40-/.test(script);
   return previewByDefault ? (APPLY ? ['--apply'] : []) : (DRY ? ['--dry-run'] : []);
 }
 
@@ -130,7 +136,7 @@ if (failed) {
 if (APPLY) {
   console.log('\n下一步：重启 DSH，然后在 purge 面板点一次「应用」——');
   console.log('它应当把已停用的 33 条全部跳过，只把仍在生效的那些补上。');
-  console.log('核对：面板显示 18 应用 / 51 跳过 / 16 不适用 / 1 文件缺失。');
+  console.log('核对：面板显示 19 应用 / 50 跳过 / 16 不适用 / 1 文件缺失。');
 } else {
   console.log('\n这是演练。加 --apply 才写盘（写宿主与 ~/.dsh 需要 danger-full-access）。');
 }

@@ -1,7 +1,7 @@
 {
   "note": "基线：这些补丁当前处于 applied。DSH 升级后应能重新打上，否则 preflight 会报掉队。",
-  "generatedAt": "2026-12-17T16:05:26.956Z",
-  "expectedCount": 18,
+  "generatedAt": "2026-12-17T16:34:52.752Z",
+  "expectedCount": 19,
   "entries": [
     {
       "id": 1,
@@ -129,6 +129,14 @@
         "preset-ptc",
         "preset-standard",
         "preset-cordis"
+      ]
+    },
+    {
+      "id": 40,
+      "name": "COMPLETE_PROMPT_KEEP_INJECT",
+      "file": [
+        "system-prompt",
+        "system-prompt-nested"
       ]
     }
   ]
