@@ -35,6 +35,10 @@
 
 import { readdirSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep, dirname } from 'node:path'
+import { spawn } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { readFileSync as readStamp, writeFileSync as writeStamp } from 'node:fs'
 
 /* ============================ 配置 ============================ */
 
@@ -573,6 +577,59 @@ function decide(payload) {
   return { decision: 'ask', reason: reasons.join('；') }
 }
 
+/* ============================ 桌面提醒 ============================ */
+
+/**
+ * 需要人介入时提醒：响一声 + 右下角卡片。
+ *
+ * 经 `cmd /c start "" /min` 起 powershell：直接 detached spawn 的话子进程没有
+ * 控制台，WinForms 起不来、脚本秒退且不报错（实测 exit 0、窗口不出现）。
+ * 整段包在 try 里，stdio 走 ignore（受限令牌下 pipe 会 EPERM），不阻塞 hook 返回。
+ */
+const NOTIFY_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "notify-approval.ps1")
+const NOTIFY_STAMP = join(tmpdir(), "dsh-gate-notify.stamp")
+const NOTIFY_MIN_GAP_MS = 3000
+
+/** cmd 的元字符会把命令行拆坏，先洗一遍（reason 里常有引号和空格路径）。 */
+function notifySafeText(value, limit) {
+  return String(value || "")
+    .replace(/["%&|<>^]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, limit)
+}
+
+function notifyApproval(decision, reason) {
+  try {
+    const now = Date.now()
+    let last = 0
+    try { last = Number(readStamp(NOTIFY_STAMP, "utf8").trim()) || 0 } catch {}
+    if (now - last < NOTIFY_MIN_GAP_MS) return
+    try { writeStamp(NOTIFY_STAMP, String(now)) } catch {}
+
+    const title = decision === "deny" ? "DSH 已拒绝一个操作" : "DSH 在等你审批"
+    const body = notifySafeText(reason, 200)
+    const line =
+      'start "" /min powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+      NOTIFY_SCRIPT +
+      '" -Title "' +
+      title +
+      '" -Body "' +
+      body +
+      '"'
+    const child = spawn(line, {
+      shell: true,
+      stdio: "ignore",
+      detached: true,
+      windowsHide: true,
+    })
+    child.on("error", () => {})
+    child.unref()
+  } catch {
+    // 提醒是增值服务，坏了也不该阻断会话
+  }
+}
+
 /* ============================ 主流程 ============================ */
 
 let raw = ''
@@ -606,6 +663,9 @@ process.stdin.on('end', () => {
     // 不输出 = 无意见
     process.exit(0)
   }
+
+  // 走到这里说明要弹卡了（none 已提前退出）：响一声 + 右下角卡片
+  notifyApproval(result.decision, result.reason)
 
   process.stdout.write(
     JSON.stringify({

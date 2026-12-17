@@ -344,6 +344,22 @@ node test/selftest.mjs
 
 回归脚本：`tools/verify-gate-path-scan.ps1`（在本仓库，跑 4 组用例，当前 `4 passed, 0 failed`）。
 
+### 7.1c 运行层增补：R0 只读放行与审批提醒（2026-11-23 / 11-28）
+
+脚本（幂等，可对 live 重跑）：
+
+| 增补 | 触发条件 | 实现 | 回归 |
+|---|---|---|---|
+| R0 只读放行 | 唯一 ask 理由是「工作区外路径」；命令各段首个 token 都在只读白名单；全文无写动词、重定向、`$( … )`、反引号、`Invoke-Expression`、`Start-Process`、`ForEach-Object` | `isPureReadCommand` + R0 分支，位于 R1 追问之前；凭据仍走 R3 照拦 | `tools/verify-gate-readonly.ps1`（15 例：新版 15/15，旧版 10/15） |
+| 审批提醒 | 最终决策为 `ask` 或 `deny` | 调 `rules/notify-approval.ps1`：先试 WinRT Toast（Low 令牌下被拒），回退右下角自绘卡片 + 提示音，3 秒节流，不阻塞判定 | `tools/gate-notify-hook.mjs`（幂等注入）；`tools/gate-readonly-allow.mjs` 同理 |
+
+说明：
+
+- 两份文件（`gate-bridge.mjs` 22,704 B、`notify-approval.ps1` 4,702 B）均由 live 同步而来，仓库副本与 `C:\Users\Administrator\.dsh\profiles\desktop\plugins\dsh-hooks-shim\rules` 逐字节一致。
+- `notify-approval.ps1` 是纯 ASCII（PS 5.1 无 BOM 也不会乱码）；它只在 `ask`/`deny` 时被 spawn。
+- 已知缺口：`node -e "…"` 这类「命令名无害、参数是代码」不会进白名单，也不会被判破坏性——只靠沙箱围栏兜底（已写进 7.1b 之外的用例 12 固定）。
+- `node xxx.mjs`、`python -c`、`git log` 等不进白名单，仍会弹卡（偏保守）。
+
 ### 7.2 沙箱下的测试为何绕了一大圈
 
 本机 DSH 沙箱**禁命名管道**，所以：
@@ -387,7 +403,7 @@ node test/selftest.mjs
 
 - **不替代 `dsh-approval-gate`**：本插件只负责把 `ask` 送到门口，
   批不批、怎么批、白名单命中与否，全在门那边。
-- **不修 purge**：purge 的 82 条 patch 是否重打、要不要重打，是另一件事，
+- **不修 purge**：purge 的 86 条 patch 是否重打、要不要重打，是另一件事，
   见 `_dsh-update-snapshot\SNAPSHOT-META.md`。
 - **动态生成的脚本抓不住**：这是 hook 机制的固有限制，不是本插件的缺陷。
 - **`hooks.json` 里能跑任意命令**：它本质上就是一个「在这个事件上执行这条命令」的开关，
@@ -395,4 +411,4 @@ node test/selftest.mjs
 
 ---
 
-*生成时间：2026-10-18 · 对应 DSH 0.2.1-rc.2 迁移*
+*生成时间：2026-10-18 · 对应 DSH 0.2.1-rc.2 迁移 · 2026-12-18 增补 7.1c（R0 只读放行与审批提醒）*
