@@ -5,15 +5,15 @@
 //   node tools/purge-restore-state.mjs            # 预览（每步都带演练参数）
 //   node tools/purge-restore-state.mjs --apply    # 真写盘（需要 danger-full-access）
 //
-// 用途：DSH 升级把 @deepseek-ai/* 与 dsh-purge/core.js 换回官方版之后，
-// 跑这个脚本，再点面板「应用」，结果就是 22 应用 / 47 跳过。
+// 用途：主动更新或重装 purge 后（宿主 @deepseek-ai/* 文件被换回官方时也可以），
+// 跑这个脚本，再点面板「应用」，结果就是 18 应用 / 51 跳过 / 16 不适用 / 1 文件缺失。
 //
 // 顺序不能乱：
-//   1-3 先把宿主文件定点还原成官方原文（否则后面点应用会被旧 pattern 打回脏）
-//   4   造停用桩 + 用 .dshpurge.bak 整文件还原 + STRING_FIXES 定点回改
-//   5   #42 legacy 设置写盘改成原子写
-//   6   #1 补「官方原文 → STRONG_INTRO」重放规则
-//   7   让「应用」跳过 disabled（否则前面 47 条会被一键打回）
+//   1-4 先把宿主文件定点还原成官方原文（否则后面点应用会被旧 pattern 打回脏）
+//   5   造停用桩 + 用 .dshpurge.bak 整文件还原 + STRING_FIXES 定点回改
+//   6   #42 legacy 设置写盘改成原子写
+//   7   #1 补「官方原文 → STRONG_INTRO」重放规则
+//   8   让「应用」跳过 disabled（否则前面 33 条会被一键打回）
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const CORE_VENDOR = join(DSH, 'profiles', 'desktop', 'vendor', 'dsh-purge', 'lib
 const CORE_NM = join(DSH, 'profiles', 'desktop', 'node_modules', 'dsh-purge', 'lib', 'core.js');
 
 // 停用清单：与 tools/README.md 里那条重放命令保持一致。
-const DISABLED_IDS = [6, 15, 16, 22, 23, 24, 29, 33, 34, 36, 37, 38, 39, 48, 55, 59, 61, 72, 78, 89, 92];
+const DISABLED_IDS = [6, 15, 16, 22, 23, 24, 29, 33, 34, 36, 37, 38, 39, 48, 55, 58, 59, 61, 72, 75, 78, 85, 86, 89, 92];
 
 /** 每步：脚本名、参数（不含 --apply/--dry-run，由本脚本追加）、说明 */
 const STEPS = [
@@ -47,6 +47,11 @@ const STEPS = [
   {
     title: '还原 #89：系统提示回到 messages',
     script: 'restore-system-field-extract.mjs',
+    args: [],
+  },
+  {
+    title: '还原 #58 / #75 / #86：rewind 与 steer 痕迹',
+    script: 'restore-rewind-steer.mjs',
     args: [],
   },
   {
@@ -80,7 +85,7 @@ function stateLine() {
 }
 
 function argFor(script) {
-  // 三个 restore-* 与 harden 用「默认预览、--apply 才写」；
+  // restore-* 与 harden 用「默认预览、--apply 才写」；
   // disable / add-official-replay / purge-skip-disabled 用「默认写、--dry-run 预览」。
   const previewByDefault = /^restore-|^harden-/.test(script);
   return previewByDefault ? (APPLY ? ['--apply'] : []) : (DRY ? ['--dry-run'] : []);
@@ -124,8 +129,8 @@ if (failed) {
 }
 if (APPLY) {
   console.log('\n下一步：重启 DSH，然后在 purge 面板点一次「应用」——');
-  console.log('它应当把已停用的 47 条全部跳过，只把仍在生效的那些补上。');
-  console.log('核对：面板显示 22 应用 / 47 跳过 / 16 不适用 / 1 文件缺失。');
+  console.log('它应当把已停用的 33 条全部跳过，只把仍在生效的那些补上。');
+  console.log('核对：面板显示 18 应用 / 51 跳过 / 16 不适用 / 1 文件缺失。');
 } else {
   console.log('\n这是演练。加 --apply 才写盘（写宿主与 ~/.dsh 需要 danger-full-access）。');
 }

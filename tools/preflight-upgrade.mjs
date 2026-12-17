@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// DSH 升级之后的体检：在点「应用」之前，确认现在这 22 条能重新打上。
+// DSH 升级之后的体检：在点「应用」之前，确认基线里的补丁还能重新打上。
 //
 // 用法：
-//   node tools/preflight-upgrade.mjs --write-baseline   # 升级前跑一次，记下当前该有哪 22 条
+//   node tools/preflight-upgrade.mjs --write-baseline   # 升级前跑一次，记下当前生效的补丁
 //   node tools/preflight-upgrade.mjs                    # 升级后跑，比对基线
 //   node tools/preflight-upgrade.mjs --json             # 机器可读
 //
@@ -92,7 +92,7 @@ for (const r of rows) {
 
 if (bad.length === 0) {
   console.log(`\n✅ ${rows.length} 条全部可打。可以点「应用」了。`);
-  console.log(`   点完核对面板：22 应用 / 47 跳过 / 16 不适用 / 1 文件缺失。`);
+  console.log(`   点完在面板核对：基线里的 ${rows.length} 条都应显示「已应用」。`);
 } else {
   console.log(`\n❌ ${bad.length} 条打不上：`);
   for (const r of bad) {
